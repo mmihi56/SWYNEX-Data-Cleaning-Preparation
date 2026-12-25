@@ -1,0 +1,174 @@
+{
+  "nbformat": 4,
+  "nbformat_minor": 0,
+  "metadata": {
+    "colab": {
+      "provenance": [],
+      "authorship_tag": "ABX9TyPaldqeKbgYzBrkXK6osjma",
+      "include_colab_link": true
+    },
+    "kernelspec": {
+      "name": "python3",
+      "display_name": "Python 3"
+    },
+    "language_info": {
+      "name": "python"
+    }
+  },
+  "cells": [
+    {
+      "cell_type": "markdown",
+      "metadata": {
+        "id": "view-in-github",
+        "colab_type": "text"
+      },
+      "source": [
+        "<a href=\"https://colab.research.google.com/github/mmihi56/SWYNEX-Data-Cleaning-Preparation/blob/main/preprocessing%20\" target=\"_parent\"><img src=\"https://colab.research.google.com/assets/colab-badge.svg\" alt=\"Open In Colab\"/></a>"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "execution_count": null,
+      "metadata": {
+        "id": "8AFFiunObkjC"
+      },
+      "outputs": [],
+      "source": [
+        "import pandas as pd\n",
+        "raw = pd.read_csv(\"layoffs_raw.csv\", dtype=str, keep_default_na=False)\n",
+        "df = raw.apply(lambda s: s.str.strip()).replace({\"\": pd.NA, \"NULL\": pd.NA})"
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "\n",
+        "# Inconsistent values\n",
+        "df[\"industry\"] = df[\"industry\"].replace({\"Crypto Currency\": \"Crypto\", \"CryptoCurrency\": \"Crypto\", \"Fin-Tech\": \"Finance\"})\n",
+        "df[\"country\"] = df[\"country\"].str.rstrip(\".\")\n",
+        "df[\"location\"] = df[\"location\"].replace({\"Düsseldorf\": \"Dusseldorf\", \"Malmö\": \"Malmo\",\n",
+        "    \"Florianópolis\": \"Florianopolis\", \"Ferdericton\": \"Fredericton\", \"Shenzen\": \"Shenzhen\"})"
+      ],
+      "metadata": {
+        "id": "PlFLp3WycT-T"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "\n",
+        "# Duplicates (after standardising)\n",
+        "before = len(df)\n",
+        "df = df.drop_duplicates().copy()\n",
+        "print(\"duplicates removed:\", before - len(df))"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "IP71HyC2caqZ",
+        "outputId": "0eaa1c26-6314-4048-bdb5-c63099fe9230"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "duplicates removed: 5\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Data types\n",
+        "df[\"date\"] = pd.to_datetime(df[\"date\"], format=\"%m/%d/%Y\")\n",
+        "for c in [\"total_laid_off\", \"funds_raised_millions\"]:\n",
+        "    n = pd.to_numeric(df[c])\n",
+        "    df[c] = n.astype(\"Int64\") if (n.dropna() % 1 == 0).all() else n\n",
+        "df[\"percentage_laid_off\"] = pd.to_numeric(df[\"percentage_laid_off\"])"
+      ],
+      "metadata": {
+        "id": "gYHBbx7rcgnD"
+      },
+      "execution_count": null,
+      "outputs": []
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "# Missing values: fill industry only from the same company and location\n",
+        "m = df[\"industry\"].isna().sum()\n",
+        "known = df.dropna(subset=[\"industry\"]).groupby([\"company\", \"location\"])[\"industry\"].first()\n",
+        "df[\"industry\"] = df[\"industry\"].fillna(pd.Series([known.get(k) for k in zip(df.company, df.location)], index=df.index))\n",
+        "print(\"industry filled:\", m - df[\"industry\"].isna().sum())\n",
+        "df[[\"industry\", \"stage\"]] = df[[\"industry\", \"stage\"]].fillna(\"Unknown\")"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "-JT4t_-Lcjwo",
+        "outputId": "5f192a83-7458-4a3d-839f-354bfcd76da2"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "industry filled: 3\n"
+          ]
+        }
+      ]
+    },
+    {
+      "cell_type": "code",
+      "source": [
+        "df.to_csv(\"layoffs_clean.csv\", index=False, date_format=\"%Y-%m-%d\")\n",
+        "print(len(raw), \"->\", len(df)); print(df.isna().sum()); print(df.dtypes)"
+      ],
+      "metadata": {
+        "colab": {
+          "base_uri": "https://localhost:8080/"
+        },
+        "id": "tjrShI5kcm1N",
+        "outputId": "0bcc4ef8-ce9e-414c-fdbc-f4b37b0080c5"
+      },
+      "execution_count": null,
+      "outputs": [
+        {
+          "output_type": "stream",
+          "name": "stdout",
+          "text": [
+            "2361 -> 2356\n",
+            "company                    0\n",
+            "location                   0\n",
+            "industry                   0\n",
+            "total_laid_off           739\n",
+            "percentage_laid_off      784\n",
+            "date                       1\n",
+            "stage                      0\n",
+            "country                    0\n",
+            "funds_raised_millions    209\n",
+            "dtype: int64\n",
+            "company                          object\n",
+            "location                         object\n",
+            "industry                         object\n",
+            "total_laid_off                    Int64\n",
+            "percentage_laid_off             float64\n",
+            "date                     datetime64[ns]\n",
+            "stage                            object\n",
+            "country                          object\n",
+            "funds_raised_millions           float64\n",
+            "dtype: object\n"
+          ]
+        }
+      ]
+    }
+  ]
+}
